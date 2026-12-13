@@ -4830,7 +4830,7 @@ function wipeAt(cx, cy, first) { // rubbing wears the blood away little by littl
   else if (!overBoardXZ(at.x, at.z)) { at = planeHit(cx, cy, RAIL_TOP); y = RAIL_TOP; }
   if (!at) return;
   const moved = first || !RAG.last ? 0 : Math.min(0.6, Math.hypot(at.x - RAG.last.x, at.z - RAG.last.z)); RAG.last = at;
-  const rub = (0.012 + moved * 0.5) * (1 - 0.8 * RAG.dirt), R = 0.5; let got = 0;
+  const rub = (0.03 + moved * 1.1) * (1 - 0.7 * RAG.dirt), R = 0.55; let got = 0;
   for (let i = STAIN.list.length - 1; i >= 0; i--) {
     const st = STAIN.list[i]; if (Math.abs(st.y - y) > 0.12) continue;
     const d = Math.hypot(st.x - at.x, st.z - at.z), reach = st.r + R; if (d > reach) continue;
@@ -4846,7 +4846,7 @@ function wipeAt(cx, cy, first) { // rubbing wears the blood away little by littl
     else { const k = 1 - 0.45 * q.w; q.mesh.scale.set(q.r * k, 1, q.r * q.sq * k); q.mesh.material.opacity = 0.95 * (1 - q.w * 0.9); }
   }
   if (got) {
-    RAG.dirt = Math.min(1, RAG.dirt + Math.min(got, 6) * rub * 0.035); ragColor();
+    RAG.dirt = Math.min(1, RAG.dirt + Math.min(got, 6) * rub * 0.018); ragColor();
     RAG.moved = true; if (moved > 0.05 && Math.random() < 0.08) SND.drip && SND.drip(at);
   }
 }
@@ -4873,9 +4873,9 @@ const ragUp = e => {
 window.addEventListener('pointerup', ragUp, true); window.addEventListener('pointercancel', ragUp, true);
 function ragColor() { $('#ragCloth').style.fill = `rgb(${Math.round(lerp(238, 150, RAG.dirt))},${Math.round(lerp(246, 18, RAG.dirt))},${Math.round(lerp(255, 30, RAG.dirt))})`; }
 function washRag() { // dunk it: the rag comes out clean, the water keeps the blood
-  if (RAG.dirt > 0.02) RAG.washes += RAG.dirt;
+  if (RAG.dirt > 0.02) { RAG.washes += RAG.dirt; try { localStorage.setItem('bp.bucket', RAG.washes.toFixed(3)); } catch (e) { } }
   RAG.dirt = 0; ragColor();
-  const k = Math.min(1, RAG.washes / 4); BUCKET.water.material.color.setRGB(lerp(0.37, 0.55, k), lerp(0.7, 0.05, k), lerp(1, 0.11, k));
+  bucketWaterColor();
   BUCKET.slosh = 1; const el = RAG.el; el.classList.remove('dip'); void el.offsetWidth; el.classList.add('dip');
   const top = BUCKET.root.localToWorld(V3(0, 0.9, 0));
   for (let i = 0; i < 10; i++) spawn('drop', top.clone().add(V3(rand(-0.3, 0.3), 0, rand(-0.3, 0.3)).multiplyScalar(BUCKET.root.scale.x)), V3(rand(-1.2, 1.2), rand(1.5, 3), rand(-1.2, 1.2)), 1.2, 0.09, { color: BUCKET.water.material.color.getHex(), g: 9 });
@@ -4896,6 +4896,13 @@ const BUCKET = (() => {
   scene.add(root);
   return { root, water, slosh: 0 };
 })();
+const WATER_PINK = new THREE.Color('#c9485c'), WATER_CLEAN = new THREE.Color('#5fb3ff'), WATER_BLOOD = new THREE.Color('#3d0308');
+function bucketWaterColor() { // a little more blood in it every time: pink, then red, then just blood
+  const k = 1 - Math.exp(-RAG.washes / 2.5);
+  const m = BUCKET.water.material.color; if (k < 0.35) m.copy(WATER_CLEAN).lerp(WATER_PINK, k / 0.35); else m.copy(WATER_PINK).lerp(WATER_BLOOD, (k - 0.35) / 0.65); BUCKET.water.material.opacity = lerp(0.85, 0.98, k); BUCKET.water.material.envMapIntensity = lerp(0.8, 0.35, k);
+}
+try { RAG.washes = parseFloat(localStorage.getItem('bp.bucket')) || 0; } catch (e) { }
+bucketWaterColor();
 function updateBucket(dt) {
   const b = G.bucketPos; if (!b) return; const r = BUCKET.root;
   if (!BUCKET.placed) { r.position.set(b.x, 0, b.z); BUCKET.placed = true; }

@@ -72,11 +72,8 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:10px;
 #helpBtn:disabled{opacity:.35}
 #ragBtn{display:flex;align-items:center;justify-content:center;width:40px;height:36px;border:1.5px solid #ead2b0;background:#fff;border-radius:999px;padding:0;cursor:pointer}
 #ragBtn svg{width:26px;height:26px}
-#bucketBtn{display:flex;align-items:center;justify-content:center;width:40px;height:36px;border:1.5px solid #ead2b0;background:#fff;border-radius:999px;padding:0;cursor:pointer}
-#bucketBtn[hidden]{display:none}
-#bucketBtn svg{width:28px;height:28px}
-#bucketBtn.slosh{animation:slosh .5s ease-in-out}
-@keyframes slosh{0%,100%{transform:rotate(0)}25%{transform:rotate(-14deg)}60%{transform:rotate(10deg)}}
+#ragCursor.dip{animation:dip .45s ease-in-out}
+@keyframes dip{0%,100%{transform:translateY(0) scale(1)}45%{transform:translateY(18px) scale(.8)}}
 #ragBtn[aria-pressed=true]{background:#e3f0ff;border-color:#4d86c4;box-shadow:0 2px 0 #4d86c4}
 #ragCursor{position:fixed;left:0;top:0;width:58px;height:58px;margin:-29px 0 0 -29px;pointer-events:none;z-index:50;display:none;filter:drop-shadow(0 3px 3px rgba(0,0,0,.25))}
 #ragCursor svg{width:100%;height:100%}
@@ -180,7 +177,6 @@ html:lang(zh){font-family:system-ui,sans-serif}
     <button id="helpBtn" aria-pressed="false" data-i18n="hint">힌트</button>
     <span id="count"></span>
     <button id="ragBtn" aria-pressed="false" aria-label="Nettoyer le sang" title="Nettoyer le sang"><svg viewBox="0 0 64 64"><path d="M10 18c8-9 22-4 30-8 6-3 13 1 14 8 1 8-4 12-2 19 2 8-3 14-11 15-9 1-15 5-23 2-8-3-11-10-9-17 2-7-5-12 1-19z" fill="#cfe6ff" stroke="#4d86c4" stroke-width="3"/><path d="M18 26c8 2 16-2 26 1M17 37c9 2 17-1 28 2" fill="none" stroke="#4d86c4" stroke-width="2.6" stroke-linecap="round"/></svg></button>
-    <button id="bucketBtn" aria-label="Laver le chiffon" title="Laver le chiffon" hidden><svg viewBox="0 0 64 64"><path d="M14 22h36l-5 32c-.4 3-2.6 5-5.6 5H24.6c-3 0-5.2-2-5.6-5z" fill="#b9c3cc" stroke="#5b6770" stroke-width="3" stroke-linejoin="round"/><ellipse cx="32" cy="22" rx="18" ry="5" fill="#5b6770"/><ellipse id="bucketWater" cx="32" cy="23" rx="15.5" ry="3.6" fill="#5fb4ff"/><path d="M14 22c0-14 36-14 36 0" fill="none" stroke="#5b6770" stroke-width="3"/></svg></button>
   </div>
 </footer>
 </main>
@@ -1741,6 +1737,8 @@ function computeLayout(snap = true) {
   if (portrait) { bx = Math.min(regionW / 2 - binR * 0.85, S / 2 - binR * 0.6); bz = rackBottom + binR + lift - 0.2; }
   else { bx = rx0 + regionW + binR * 0.75; bz = S / 2 - binR * 0.2; }
   BIN.tgt = { x: bx, z: bz };
+  { const bs = Math.max(1.05, binScale * 0.85), br = 0.66 * bs; // the bucket stands on the other side, like the bin
+    G.bucketPos = portrait ? { x: -bx, z: bz + binR - br, s: bs, r: br } : { x: -S / 2 - br * 1.6, z: S / 2 - br, s: bs, r: br }; }
   if (snap) { BIN.root.position.set(bx, 0, bz); }
   BIN.scale = binScale; BIN.root.scale.setScalar(binScale); BIN.root.rotation.y = -Math.PI * 0.42;
   G.layout = { portrait, S, regionW, rx0, rz0, rackBottom, bx, bz, binR, binHw, aspect };
@@ -1749,6 +1747,7 @@ function computeLayout(snap = true) {
   for (const p of order) { const sp = p.spot; pts.push(V3(sp.x - p.w * s / 2 - 0.15, 0.5, sp.z - p.h * s / 2 - 0.1), V3(sp.x + p.w * s / 2 + 0.15, 0.5, sp.z + p.h * s / 2 + 0.15)); }
   for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; pts.push(V3(bx + Math.cos(a) * binR, binHw + 0.3 * binScale, bz + Math.sin(a) * binR)); }
   pts.push(V3(bx, binHw * 0.45, bz + binR));
+  { const b = G.bucketPos; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; pts.push(V3(b.x + Math.cos(a) * b.r, 1.1 * b.s, b.z + Math.sin(a) * b.r)); } }
   G.camGame = fitCamera(pts, ELEV, portrait ? 30 : 24, aspect, portrait ? 0.035 : 0.05);
   const introZ = S / 2 + 2.2;
   G.camIntro = { pos: V3(0, 7.2, introZ + 1.3), target: V3(0, 0.0, -24), fov: portrait ? 44 : 34 };
@@ -1826,6 +1825,7 @@ function spawn(kind, pos, vel, life, size, o = {}) {
   particles.push({ s, vel: vel.clone(), life, t: 0, size, g: o.g ?? 6, grow: o.grow ?? 0, spin: o.spin || 0, op: o.op || 1, land: o.land || null, ground: o.land ? surfAt(pos.x, pos.z) : 0, stretch: o.stretch || 0 });
 }
 function updateParticles(dt) {
+  updateBucket(dt);
   for (let i = particles.length - 1; i >= 0; i--) {
     const q = particles[i]; q.t += dt; const k = q.t / q.life;
     if (q.land) { const sp = q.s.position, gy = juiceSurf(sp.x, sp.z); if ((sp.y <= gy + 0.02 && sp.y > gy - 0.16) || sp.y <= 0.02) { q.land(sp); scene.remove(q.s); q.s.material.dispose(); particles.splice(i, 1); continue; } }
@@ -4820,7 +4820,7 @@ const RAG = { on: false, down: false, pid: null, dirt: 0, el: null, moved: false
 function ragToggle(on) {
   RAG.on = on ?? !RAG.on; RAG.down = false;
   $('#ragBtn').setAttribute('aria-pressed', RAG.on ? 'true' : 'false');
-  document.body.classList.toggle('ragging', RAG.on); RAG.el.style.display = RAG.on ? 'block' : 'none'; $('#bucketBtn').hidden = !RAG.on;
+  document.body.classList.toggle('ragging', RAG.on); RAG.el.style.display = RAG.on ? 'block' : 'none';
   if (RAG.on) { deselect(); hideGuide(); }
 }
 function ragMove(cx, cy) { RAG.el.style.left = cx + 'px'; RAG.el.style.top = cy + 'px'; }
@@ -4854,14 +4854,15 @@ function wipeAt(cx, cy, first) { // rubbing wears the blood away little by littl
 window.addEventListener('pointerdown', e => {
   if (!RAG.on || e.target !== canvas) return;
   e.stopImmediatePropagation(); e.preventDefault();
-  RAG.down = true; RAG.pid = e.pointerId; ragMove(e.clientX, e.clientY); wipeAt(e.clientX, e.clientY, true);
+  RAG.down = true; RAG.pid = e.pointerId; ragMove(e.clientX, e.clientY); RAG.inBucket = overBucket(e.clientX, e.clientY);
+  if (RAG.inBucket) washRag(); else wipeAt(e.clientX, e.clientY, true);
   try { canvas.setPointerCapture(e.pointerId); } catch (er) { }
 }, true);
 window.addEventListener('pointermove', e => {
   if (!RAG.on) return; ragMove(e.clientX, e.clientY);
   if (e.target !== canvas && !RAG.down) return;
   e.stopImmediatePropagation();
-  if (RAG.down && e.pointerId === RAG.pid) wipeAt(e.clientX, e.clientY);
+  if (RAG.down && e.pointerId === RAG.pid) { const inB = overBucket(e.clientX, e.clientY); if (inB && !RAG.inBucket) washRag(); RAG.inBucket = inB; if (!inB) wipeAt(e.clientX, e.clientY); }
 }, true);
 const ragUp = e => {
   if (!RAG.on || !RAG.down || e.pointerId !== RAG.pid) return;
@@ -4874,11 +4875,40 @@ function ragColor() { $('#ragCloth').style.fill = `rgb(${Math.round(lerp(238, 15
 function washRag() { // dunk it: the rag comes out clean, the water keeps the blood
   if (RAG.dirt > 0.02) RAG.washes += RAG.dirt;
   RAG.dirt = 0; ragColor();
-  const k = Math.min(1, RAG.washes / 4), w = $('#bucketWater'); w.style.fill = `rgb(${Math.round(lerp(95, 140, k))},${Math.round(lerp(180, 12, k))},${Math.round(lerp(255, 28, k))})`;
-  const b = $('#bucketBtn'); b.classList.remove('slosh'); void b.offsetWidth; b.classList.add('slosh');
+  const k = Math.min(1, RAG.washes / 4); BUCKET.water.material.color.setRGB(lerp(0.37, 0.55, k), lerp(0.7, 0.05, k), lerp(1, 0.11, k));
+  BUCKET.slosh = 1; const el = RAG.el; el.classList.remove('dip'); void el.offsetWidth; el.classList.add('dip');
+  const top = BUCKET.root.localToWorld(V3(0, 0.9, 0));
+  for (let i = 0; i < 10; i++) spawn('drop', top.clone().add(V3(rand(-0.3, 0.3), 0, rand(-0.3, 0.3)).multiplyScalar(BUCKET.root.scale.x)), V3(rand(-1.2, 1.2), rand(1.5, 3), rand(-1.2, 1.2)), 1.2, 0.09, { color: BUCKET.water.material.color.getHex(), g: 9 });
   for (let i = 0; i < 4; i++) setTimeout(() => SND.drip && SND.drip(), i * 70);
 }
-$('#bucketBtn').addEventListener('click', () => { SND.unlock && SND.unlock(); washRag(); });
+// the bucket of water, standing on the floor like the bin: dunk the rag in it to wash it
+const BUCKET = (() => {
+  const root = new THREE.Group(), metal = new THREE.MeshStandardMaterial({ color: '#b7c1ca', metalness: 0.7, roughness: 0.35, envMap: ENV, envMapIntensity: 0.6, side: THREE.DoubleSide });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.52, 1.0, 28, 1, true), metal); body.position.y = 0.5; root.add(body);
+  const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.52, 28).rotateX(-Math.PI / 2), metal); bottom.position.y = 0.01; root.add(bottom);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.035, 8, 32).rotateX(Math.PI / 2), metal); rim.position.y = 1.0; root.add(rim);
+  for (const y of [0.28, 0.7]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.55 + y * 0.11, 0.02, 6, 32).rotateX(Math.PI / 2), metal); r.position.y = y; root.add(r); }
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.025, 6, 24, Math.PI), new THREE.MeshStandardMaterial({ color: '#6d767e', metalness: 0.6, roughness: 0.4 })); handle.position.y = 1.0; handle.rotation.x = -0.5; root.add(handle);
+  const water = new THREE.Mesh(new THREE.CircleGeometry(0.6, 28).rotateX(-Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: '#5fb3ff', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05, envMap: ENV, envMapIntensity: 0.8, transparent: true, opacity: 0.92 }));
+  water.position.y = 0.84; root.add(water);
+  const shadow = blobMesh(1.6, 1.6, 0.35); shadow.position.y = 0.005; root.add(shadow);
+  root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  scene.add(root);
+  return { root, water, slosh: 0 };
+})();
+function updateBucket(dt) {
+  const b = G.bucketPos; if (!b) return; const r = BUCKET.root;
+  if (!BUCKET.placed) { r.position.set(b.x, 0, b.z); BUCKET.placed = true; }
+  r.position.x = lerp(r.position.x, b.x, clamp(dt * 5)); r.position.z = lerp(r.position.z, b.z, clamp(dt * 5)); r.scale.setScalar(b.s);
+  BUCKET.slosh = Math.max(0, BUCKET.slosh - dt * 1.5); const k = BUCKET.slosh;
+  r.rotation.z = Math.sin(G.time * 22) * 0.06 * k; BUCKET.water.position.y = 0.84 + Math.sin(G.time * 30) * 0.04 * k;
+}
+function overBucket(cx, cy) { // is the pointer over the bucket on screen (its mouth or its side)?
+  const r = BUCKET.root; if (!G.bucketPos) return false;
+  const top = screenOf(r.localToWorld(V3(0, 1, 0))), bot = screenOf(r.localToWorld(V3(0, 0, 0))), edge = screenOf(r.localToWorld(V3(0.66, 1, 0)));
+  const rx = Math.max(24, Math.hypot(edge.x - top.x, edge.y - top.y) * 1.2);
+  return Math.abs(cx - top.x) < rx && cy > top.y - rx * 0.6 && cy < bot.y + 10;
+}
 $('#ragBtn').addEventListener('click', () => { SND.unlock && SND.unlock(); SND.ui && SND.ui(); ragToggle(); });
 
 /* ---------- 23. boot + loop ---------- */

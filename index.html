@@ -72,6 +72,11 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:10px;
 #helpBtn:disabled{opacity:.35}
 #ragBtn{display:flex;align-items:center;justify-content:center;width:40px;height:36px;border:1.5px solid #ead2b0;background:#fff;border-radius:999px;padding:0;cursor:pointer}
 #ragBtn svg{width:26px;height:26px}
+#bucketBtn{display:flex;align-items:center;justify-content:center;width:40px;height:36px;border:1.5px solid #ead2b0;background:#fff;border-radius:999px;padding:0;cursor:pointer}
+#bucketBtn[hidden]{display:none}
+#bucketBtn svg{width:28px;height:28px}
+#bucketBtn.slosh{animation:slosh .5s ease-in-out}
+@keyframes slosh{0%,100%{transform:rotate(0)}25%{transform:rotate(-14deg)}60%{transform:rotate(10deg)}}
 #ragBtn[aria-pressed=true]{background:#e3f0ff;border-color:#4d86c4;box-shadow:0 2px 0 #4d86c4}
 #ragCursor{position:fixed;left:0;top:0;width:58px;height:58px;margin:-29px 0 0 -29px;pointer-events:none;z-index:50;display:none;filter:drop-shadow(0 3px 3px rgba(0,0,0,.25))}
 #ragCursor svg{width:100%;height:100%}
@@ -175,6 +180,7 @@ html:lang(zh){font-family:system-ui,sans-serif}
     <button id="helpBtn" aria-pressed="false" data-i18n="hint">힌트</button>
     <span id="count"></span>
     <button id="ragBtn" aria-pressed="false" aria-label="Nettoyer le sang" title="Nettoyer le sang"><svg viewBox="0 0 64 64"><path d="M10 18c8-9 22-4 30-8 6-3 13 1 14 8 1 8-4 12-2 19 2 8-3 14-11 15-9 1-15 5-23 2-8-3-11-10-9-17 2-7-5-12 1-19z" fill="#cfe6ff" stroke="#4d86c4" stroke-width="3"/><path d="M18 26c8 2 16-2 26 1M17 37c9 2 17-1 28 2" fill="none" stroke="#4d86c4" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+    <button id="bucketBtn" aria-label="Laver le chiffon" title="Laver le chiffon" hidden><svg viewBox="0 0 64 64"><path d="M14 22h36l-5 32c-.4 3-2.6 5-5.6 5H24.6c-3 0-5.2-2-5.6-5z" fill="#b9c3cc" stroke="#5b6770" stroke-width="3" stroke-linejoin="round"/><ellipse cx="32" cy="22" rx="18" ry="5" fill="#5b6770"/><ellipse id="bucketWater" cx="32" cy="23" rx="15.5" ry="3.6" fill="#5fb4ff"/><path d="M14 22c0-14 36-14 36 0" fill="none" stroke="#5b6770" stroke-width="3"/></svg></button>
   </div>
 </footer>
 </main>
@@ -1877,26 +1883,26 @@ const STAIN_TEX = [0, 1, 2].map(v => canvasTex(128, 128, (c, w, h) => {
   for (let i = 0; i < 6; i++) { const a = r() * TAU, d = R * (1.02 + r() * 0.26), rr = 1.5 + r() * 3.5; c.fillStyle = 'rgba(255,255,255,.88)'; c.beginPath(); c.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, rr, 0, TAU); c.fill(); }
 }));
 function stainColor(ci) { const j = fleshColors(ci).juice, hsl = {}; j.getHSL(hsl); return new THREE.Color().setHSL(hsl.h, Math.min(1, hsl.s * 1.05), hsl.l * 0.62); }
-function stainOpacity(st) { const age = Math.max(0, G.clock - st.ld); return 0.95 * (0.85 + 0.15 * Math.exp(-age / 8)); } // fades a little, never goes
+function stainOpacity(st) { const age = Math.max(0, G.clock - st.ld); return 0.95 * (0.85 + 0.15 * Math.exp(-age / 8)) * (1 - 0.9 * (st.w || 0)); } // fades a little, never goes
 function stainMesh(st) {
   const mat = new THREE.MeshBasicMaterial({ map: STAIN_TEX[st.v % 3], color: stainColor(st.ci), transparent: true, opacity: stainOpacity(st), depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const m = new THREE.Mesh(PUD_GEO, mat); m.position.set(st.x, st.y + 0.004, st.z); m.rotation.y = st.rot; m.renderOrder = 0;
   (st.y < BOARD.surf - 0.05 ? FLOOR_STAINS : STAIN.group).add(m); st.mesh = m; fitStain(st); return m;
 }
-function fitStain(st) { const k = st.r / 0.8; st.mesh.scale.set(k, 1, k * st.sq); st.mesh.material.opacity = stainOpacity(st); }
+function fitStain(st) { const k = st.r / 0.8 * (1 - 0.45 * (st.w || 0)); st.mesh.scale.set(k, 1, k * st.sq); st.mesh.material.opacity = stainOpacity(st); }
 function addStain(x, z, y, ci, r) {
-  for (const st of STAIN.list) if (Math.abs(st.y - y) < 0.05 && Math.hypot(st.x - x, st.z - z) < (st.r + r) * 0.85) { st.r = Math.min(st.max, Math.sqrt(st.r * st.r + r * r * 0.35)); st.ld = G.clock; fitStain(st); return; }
+  for (const st of STAIN.list) if (Math.abs(st.y - y) < 0.05 && Math.hypot(st.x - x, st.z - z) < (st.r + r) * 0.85) { st.r = Math.min(st.max, Math.sqrt(st.r * st.r + r * r * 0.35)); st.w = Math.max(0, (st.w || 0) - 0.5); st.ld = G.clock; fitStain(st); return; }
   const st = { x, z, y, ci, r: Math.min(r, y > BOARD.surf + 0.05 ? 0.15 : 0.65), max: y > BOARD.surf + 0.05 ? 0.15 : 0.65, rot: rand(0, TAU), sq: rand(0.72, 1), v: (Math.random() * 3) | 0, ld: G.clock };
   STAIN.list.push(st); stainMesh(st);
   while (STAIN.list.length > 3000) { const o = STAIN.list.shift(); o.mesh.parent && o.mesh.parent.remove(o.mesh); o.mesh.material.dispose(); }
 }
 function stainFrom(q) { const p = q.mesh.position; addStain(p.x, p.z, p.y - 0.006, q.ci, q.r * 0.85); }
 function refreshStains() { for (const st of STAIN.list) st.mesh.material.opacity = stainOpacity(st); }
-function saveStains() { try { localStorage.setItem('bp.stains', JSON.stringify({ v: 1, s: STAIN.list.map(st => [+st.x.toFixed(3), +st.z.toFixed(3), +st.y.toFixed(3), st.ci, +st.r.toFixed(3), +st.rot.toFixed(2), +st.sq.toFixed(2), st.v, st.ld]) })); } catch (e) { } }
+function saveStains() { try { localStorage.setItem('bp.stains', JSON.stringify({ v: 1, s: STAIN.list.map(st => [+st.x.toFixed(3), +st.z.toFixed(3), +st.y.toFixed(3), st.ci, +st.r.toFixed(3), +st.rot.toFixed(2), +st.sq.toFixed(2), st.v, st.ld, +(st.w || 0).toFixed(2)]) })); } catch (e) { } }
 function loadStains() {
   let d = null; try { d = JSON.parse(localStorage.getItem('bp.stains') || 'null'); } catch (e) { d = null; }
   if (!d || d.v !== 1 || !Array.isArray(d.s)) return;
-  for (const a of d.s) { if (!Array.isArray(a) || a.length < 9) continue; const st = { x: a[0], z: a[1], y: a[2], ci: a[3] % PALETTE.length, r: a[4], rot: a[5], sq: a[6], v: a[7], ld: a[8], max: a[2] > BOARD.surf + 0.05 ? 0.15 : 0.65 }; STAIN.list.push(st); stainMesh(st); }
+  for (const a of d.s) { if (!Array.isArray(a) || a.length < 9) continue; const st = { x: a[0], z: a[1], y: a[2], ci: a[3] % PALETTE.length, r: a[4], rot: a[5], sq: a[6], v: a[7], ld: a[8], w: a[9] || 0, max: a[2] > BOARD.surf + 0.05 ? 0.15 : 0.65 }; STAIN.list.push(st); stainMesh(st); }
 }
 function juiceDrop(pos, ci, vel, size = 0.075) {
   spawn('drop', pos, vel, 4, size, { color: juiceColor(ci), g: 9.5, stretch: 0.09, land: (at) => { addPuddle(at, ci, size * rand(1.1, 2)); if (Math.random() < 0.45) for (let i = 0, n = 1 + (Math.random() * 3 | 0); i < n; i++) { const a = rand(0, TAU), d = size * rand(1.5, 4); addPuddle(at.clone().add(V3(Math.cos(a) * d, 0, Math.sin(a) * d)), ci, size * rand(0.25, 0.6)); } if (Math.random() < 0.35) SND.drip && SND.drip(at); } });
@@ -4806,7 +4812,7 @@ canvas.addEventListener('webglcontextrestored', () => {
 });
 
 /* ---------- 22b. the rag: rub the blood away ---------- */
-const RAG = { on: false, down: false, pid: null, dirt: 0, el: null, moved: false };
+const RAG = { on: false, down: false, pid: null, dirt: 0, el: null, moved: false, washes: 0 };
 {
   const el = document.createElement('div'); el.id = 'ragCursor'; el.innerHTML = '<svg viewBox="0 0 64 64"><path id="ragCloth" d="M10 18c8-9 22-4 30-8 6-3 13 1 14 8 1 8-4 12-2 19 2 8-3 14-11 15-9 1-15 5-23 2-8-3-11-10-9-17 2-7-5-12 1-19z"/><path d="M18 24c8 2 16-2 26 1M16 34c9 2 17-1 29 2M19 44c7 1 14-1 22 1" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="2.2" stroke-linecap="round"/></svg>';
   document.body.appendChild(el); RAG.el = el;
@@ -4814,38 +4820,41 @@ const RAG = { on: false, down: false, pid: null, dirt: 0, el: null, moved: false
 function ragToggle(on) {
   RAG.on = on ?? !RAG.on; RAG.down = false;
   $('#ragBtn').setAttribute('aria-pressed', RAG.on ? 'true' : 'false');
-  document.body.classList.toggle('ragging', RAG.on); RAG.el.style.display = RAG.on ? 'block' : 'none';
+  document.body.classList.toggle('ragging', RAG.on); RAG.el.style.display = RAG.on ? 'block' : 'none'; $('#bucketBtn').hidden = !RAG.on;
   if (RAG.on) { deselect(); hideGuide(); }
 }
 function ragMove(cx, cy) { RAG.el.style.left = cx + 'px'; RAG.el.style.top = cy + 'px'; }
-function wipeAt(cx, cy) {
+function wipeAt(cx, cy, first) { // rubbing wears the blood away little by little: it fades and shrinks with every stroke over it
   let at = planeHit(cx, cy, BOARD.surf), y = BOARD.surf;
   if (!at || Math.max(Math.abs(at.x), Math.abs(at.z)) > BOARD.S / 2 + 0.03) { at = planeHit(cx, cy, 0); y = 0; }
   else if (!overBoardXZ(at.x, at.z)) { at = planeHit(cx, cy, RAIL_TOP); y = RAIL_TOP; }
   if (!at) return;
-  const R = 0.55; let got = 0;
+  const moved = first || !RAG.last ? 0 : Math.min(0.6, Math.hypot(at.x - RAG.last.x, at.z - RAG.last.z)); RAG.last = at;
+  const rub = (0.012 + moved * 0.5) * (1 - 0.8 * RAG.dirt), R = 0.5; let got = 0;
   for (let i = STAIN.list.length - 1; i >= 0; i--) {
     const st = STAIN.list[i]; if (Math.abs(st.y - y) > 0.12) continue;
-    const d = Math.hypot(st.x - at.x, st.z - at.z); if (d > st.r + R) continue;
-    st.r -= 0.1; got++;
-    if (st.r < 0.04) { st.mesh.parent && st.mesh.parent.remove(st.mesh); st.mesh.material.dispose(); STAIN.list.splice(i, 1); } else fitStain(st);
+    const d = Math.hypot(st.x - at.x, st.z - at.z), reach = st.r + R; if (d > reach) continue;
+    st.w = (st.w || 0) + rub * (1 - 0.6 * d / reach) / Math.max(0.6, st.r * 2.2); got++; // big stains take longer
+    if (st.w >= 1) { st.mesh.parent && st.mesh.parent.remove(st.mesh); st.mesh.material.dispose(); STAIN.list.splice(i, 1); }
+    else fitStain(st);
   }
   for (let i = PUD.length - 1; i >= 0; i--) {
     const q = PUD[i], p = q.mesh.position; if (Math.abs(p.y - y) > 0.12) continue;
-    if (Math.hypot(p.x - at.x, p.z - at.z) > q.r + R) continue;
-    q.r -= 0.1; got++;
-    if (q.r < 0.03) { q.mesh.parent && q.mesh.parent.remove(q.mesh); q.mesh.material.dispose(); PUD.splice(i, 1); } else { q.dried = true; q.mesh.scale.set(q.r, 1, q.r * q.sq); }
+    const d = Math.hypot(p.x - at.x, p.z - at.z), reach = q.r + R; if (d > reach) continue;
+    q.w = (q.w || 0) + rub * 1.3 * (1 - 0.6 * d / reach) / Math.max(0.6, q.r * 2.2); q.dried = true; got++;
+    if (q.w >= 1) { q.mesh.parent && q.mesh.parent.remove(q.mesh); q.mesh.material.dispose(); PUD.splice(i, 1); }
+    else { const k = 1 - 0.45 * q.w; q.mesh.scale.set(q.r * k, 1, q.r * q.sq * k); q.mesh.material.opacity = 0.95 * (1 - q.w * 0.9); }
   }
   if (got) {
-    RAG.dirt = Math.min(1, RAG.dirt + got * 0.004); $('#ragCloth').style.fill = `rgb(${Math.round(lerp(238, 150, RAG.dirt))},${Math.round(lerp(246, 18, RAG.dirt))},${Math.round(lerp(255, 30, RAG.dirt))})`;
-    RAG.moved = true; if (Math.random() < 0.12) SND.drip && SND.drip(at);
+    RAG.dirt = Math.min(1, RAG.dirt + Math.min(got, 6) * rub * 0.035); ragColor();
+    RAG.moved = true; if (moved > 0.05 && Math.random() < 0.08) SND.drip && SND.drip(at);
   }
 }
 // the rag takes the pointer before the game does: no block is picked up while wiping
 window.addEventListener('pointerdown', e => {
   if (!RAG.on || e.target !== canvas) return;
   e.stopImmediatePropagation(); e.preventDefault();
-  RAG.down = true; RAG.pid = e.pointerId; ragMove(e.clientX, e.clientY); wipeAt(e.clientX, e.clientY);
+  RAG.down = true; RAG.pid = e.pointerId; ragMove(e.clientX, e.clientY); wipeAt(e.clientX, e.clientY, true);
   try { canvas.setPointerCapture(e.pointerId); } catch (er) { }
 }, true);
 window.addEventListener('pointermove', e => {
@@ -4861,6 +4870,15 @@ const ragUp = e => {
   if (RAG.moved) { RAG.moved = false; saveStains(); }
 };
 window.addEventListener('pointerup', ragUp, true); window.addEventListener('pointercancel', ragUp, true);
+function ragColor() { $('#ragCloth').style.fill = `rgb(${Math.round(lerp(238, 150, RAG.dirt))},${Math.round(lerp(246, 18, RAG.dirt))},${Math.round(lerp(255, 30, RAG.dirt))})`; }
+function washRag() { // dunk it: the rag comes out clean, the water keeps the blood
+  if (RAG.dirt > 0.02) RAG.washes += RAG.dirt;
+  RAG.dirt = 0; ragColor();
+  const k = Math.min(1, RAG.washes / 4), w = $('#bucketWater'); w.style.fill = `rgb(${Math.round(lerp(95, 140, k))},${Math.round(lerp(180, 12, k))},${Math.round(lerp(255, 28, k))})`;
+  const b = $('#bucketBtn'); b.classList.remove('slosh'); void b.offsetWidth; b.classList.add('slosh');
+  for (let i = 0; i < 4; i++) setTimeout(() => SND.drip && SND.drip(), i * 70);
+}
+$('#bucketBtn').addEventListener('click', () => { SND.unlock && SND.unlock(); washRag(); });
 $('#ragBtn').addEventListener('click', () => { SND.unlock && SND.unlock(); SND.ui && SND.ui(); ragToggle(); });
 
 /* ---------- 23. boot + loop ---------- */

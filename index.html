@@ -70,6 +70,13 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:10px;
   font-size:14px;color:#8a5a3a;box-shadow:0 2px 0 #ead2b0}
 #helpBtn[aria-pressed=true]{background:#fff2c9;border-color:#f2b84b;box-shadow:0 2px 0 #f2b84b}
 #helpBtn:disabled{opacity:.35}
+#ragBtn{display:flex;align-items:center;justify-content:center;width:40px;height:36px;border:1.5px solid #ead2b0;background:#fff;border-radius:999px;padding:0;cursor:pointer}
+#ragBtn svg{width:26px;height:26px}
+#ragBtn[aria-pressed=true]{background:#e3f0ff;border-color:#4d86c4;box-shadow:0 2px 0 #4d86c4}
+#ragCursor{position:fixed;left:0;top:0;width:58px;height:58px;margin:-29px 0 0 -29px;pointer-events:none;z-index:50;display:none;filter:drop-shadow(0 3px 3px rgba(0,0,0,.25))}
+#ragCursor svg{width:100%;height:100%}
+#ragCloth{fill:#eef6ff;stroke:#4d86c4;stroke-width:3}
+body.ragging #scene{cursor:none}
 #count{font-weight:800;font-size:15px;color:#8a5a3a;white-space:nowrap;font-variant-numeric:tabular-nums}
 #count small{font-size:13px;color:#b59272;font-weight:700}
 body.cinema footer>*{visibility:hidden}
@@ -167,6 +174,7 @@ html:lang(zh){font-family:system-ui,sans-serif}
     <button id="cutBtn" aria-pressed="false" data-i18n-aria-label="cut" aria-label="가위로 자르기" data-i18n-title="cut" title="가위로 자르기" hidden><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M8.3 7.9 20 18.2M8.3 16.1 20 5.8"/></svg><b id="cutN"></b></button>
     <button id="helpBtn" aria-pressed="false" data-i18n="hint">힌트</button>
     <span id="count"></span>
+    <button id="ragBtn" aria-pressed="false" aria-label="Nettoyer le sang" title="Nettoyer le sang"><svg viewBox="0 0 64 64"><path d="M10 18c8-9 22-4 30-8 6-3 13 1 14 8 1 8-4 12-2 19 2 8-3 14-11 15-9 1-15 5-23 2-8-3-11-10-9-17 2-7-5-12 1-19z" fill="#cfe6ff" stroke="#4d86c4" stroke-width="3"/><path d="M18 26c8 2 16-2 26 1M17 37c9 2 17-1 28 2" fill="none" stroke="#4d86c4" stroke-width="2.6" stroke-linecap="round"/></svg></button>
   </div>
 </footer>
 </main>
@@ -4796,6 +4804,64 @@ canvas.addEventListener('webglcontextrestored', () => {
   for (const m of fleshCache.values()) { m.needsUpdate = true; if (m.map) m.map.needsUpdate = true; if (m.bumpMap) m.bumpMap.needsUpdate = true; if (m.envMap) m.envMap = ENV; }
   resize();
 });
+
+/* ---------- 22b. the rag: rub the blood away ---------- */
+const RAG = { on: false, down: false, pid: null, dirt: 0, el: null, moved: false };
+{
+  const el = document.createElement('div'); el.id = 'ragCursor'; el.innerHTML = '<svg viewBox="0 0 64 64"><path id="ragCloth" d="M10 18c8-9 22-4 30-8 6-3 13 1 14 8 1 8-4 12-2 19 2 8-3 14-11 15-9 1-15 5-23 2-8-3-11-10-9-17 2-7-5-12 1-19z"/><path d="M18 24c8 2 16-2 26 1M16 34c9 2 17-1 29 2M19 44c7 1 14-1 22 1" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  document.body.appendChild(el); RAG.el = el;
+}
+function ragToggle(on) {
+  RAG.on = on ?? !RAG.on; RAG.down = false;
+  $('#ragBtn').setAttribute('aria-pressed', RAG.on ? 'true' : 'false');
+  document.body.classList.toggle('ragging', RAG.on); RAG.el.style.display = RAG.on ? 'block' : 'none';
+  if (RAG.on) { deselect(); hideGuide(); }
+}
+function ragMove(cx, cy) { RAG.el.style.left = cx + 'px'; RAG.el.style.top = cy + 'px'; }
+function wipeAt(cx, cy) {
+  let at = planeHit(cx, cy, BOARD.surf), y = BOARD.surf;
+  if (!at || Math.max(Math.abs(at.x), Math.abs(at.z)) > BOARD.S / 2 + 0.03) { at = planeHit(cx, cy, 0); y = 0; }
+  else if (!overBoardXZ(at.x, at.z)) { at = planeHit(cx, cy, RAIL_TOP); y = RAIL_TOP; }
+  if (!at) return;
+  const R = 0.55; let got = 0;
+  for (let i = STAIN.list.length - 1; i >= 0; i--) {
+    const st = STAIN.list[i]; if (Math.abs(st.y - y) > 0.12) continue;
+    const d = Math.hypot(st.x - at.x, st.z - at.z); if (d > st.r + R) continue;
+    st.r -= 0.1; got++;
+    if (st.r < 0.04) { st.mesh.parent && st.mesh.parent.remove(st.mesh); st.mesh.material.dispose(); STAIN.list.splice(i, 1); } else fitStain(st);
+  }
+  for (let i = PUD.length - 1; i >= 0; i--) {
+    const q = PUD[i], p = q.mesh.position; if (Math.abs(p.y - y) > 0.12) continue;
+    if (Math.hypot(p.x - at.x, p.z - at.z) > q.r + R) continue;
+    q.r -= 0.1; got++;
+    if (q.r < 0.03) { q.mesh.parent && q.mesh.parent.remove(q.mesh); q.mesh.material.dispose(); PUD.splice(i, 1); } else { q.dried = true; q.mesh.scale.set(q.r, 1, q.r * q.sq); }
+  }
+  if (got) {
+    RAG.dirt = Math.min(1, RAG.dirt + got * 0.004); $('#ragCloth').style.fill = `rgb(${Math.round(lerp(238, 150, RAG.dirt))},${Math.round(lerp(246, 18, RAG.dirt))},${Math.round(lerp(255, 30, RAG.dirt))})`;
+    RAG.moved = true; if (Math.random() < 0.12) SND.drip && SND.drip(at);
+  }
+}
+// the rag takes the pointer before the game does: no block is picked up while wiping
+window.addEventListener('pointerdown', e => {
+  if (!RAG.on || e.target !== canvas) return;
+  e.stopImmediatePropagation(); e.preventDefault();
+  RAG.down = true; RAG.pid = e.pointerId; ragMove(e.clientX, e.clientY); wipeAt(e.clientX, e.clientY);
+  try { canvas.setPointerCapture(e.pointerId); } catch (er) { }
+}, true);
+window.addEventListener('pointermove', e => {
+  if (!RAG.on) return; ragMove(e.clientX, e.clientY);
+  if (e.target !== canvas && !RAG.down) return;
+  e.stopImmediatePropagation();
+  if (RAG.down && e.pointerId === RAG.pid) wipeAt(e.clientX, e.clientY);
+}, true);
+const ragUp = e => {
+  if (!RAG.on || !RAG.down || e.pointerId !== RAG.pid) return;
+  e.stopImmediatePropagation(); RAG.down = false;
+  try { canvas.releasePointerCapture(e.pointerId); } catch (er) { }
+  if (RAG.moved) { RAG.moved = false; saveStains(); }
+};
+window.addEventListener('pointerup', ragUp, true); window.addEventListener('pointercancel', ragUp, true);
+$('#ragBtn').addEventListener('click', () => { SND.unlock && SND.unlock(); SND.ui && SND.ui(); ragToggle(); });
 
 /* ---------- 23. boot + loop ---------- */
 new ResizeObserver(() => resize()).observe(stageEl);
